@@ -21,6 +21,7 @@ export interface TerminalSession {
 	shell: string;
 	startTime: number;
 	usedFallback: boolean;
+	bufferType: string;
 }
 
 export interface TerminalDataEvent {

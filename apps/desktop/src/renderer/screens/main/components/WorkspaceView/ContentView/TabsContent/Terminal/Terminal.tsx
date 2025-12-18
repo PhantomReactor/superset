@@ -159,7 +159,7 @@ export const Terminal = ({ tabId, workspaceId }: TerminalProps) => {
 	});
 
 	// Use ref to avoid triggering full terminal recreation when focus handler changes
-	const handleTerminalFocusRef = useRef(() => {});
+	const handleTerminalFocusRef = useRef(() => { });
 	handleTerminalFocusRef.current = () => {
 		if (pane?.tabId) {
 			setFocusedPane(pane.tabId, paneId);
@@ -271,10 +271,12 @@ export const Terminal = ({ tabId, workspaceId }: TerminalProps) => {
 		};
 
 		const handleTerminalInput = (data: string) => {
+			console.log("hey")
 			if (isExitedRef.current) {
 				restartTerminal();
 				return;
 			}
+			const bufferType = xterm.buffer.active.type
 			writeRef.current({ paneId, data });
 		};
 
@@ -345,6 +347,8 @@ export const Terminal = ({ tabId, workspaceId }: TerminalProps) => {
 		const cleanupKeyboard = setupKeyboardHandler(xterm, {
 			onShiftEnter: () => {
 				if (!isExitedRef.current) {
+
+					// const bufferType = xterm.buffer.active.type
 					writeRef.current({ paneId, data: "\\\n" });
 				}
 			},
@@ -404,7 +408,7 @@ export const Terminal = ({ tabId, workspaceId }: TerminalProps) => {
 		event.dataTransfer.dropEffect = "copy";
 	};
 
-	const handleDrop = (event: React.DragEvent) => {
+	const handleDrop = (event: React.DragEvent, xterm: XTerm | null) => {
 		event.preventDefault();
 
 		const files = Array.from(event.dataTransfer.files);
@@ -415,6 +419,7 @@ export const Terminal = ({ tabId, workspaceId }: TerminalProps) => {
 		const text = shellEscapePaths(paths);
 
 		if (!isExitedRef.current) {
+			// const bufferType = xterm ? xterm.buffer.active.type : "normal";
 			writeRef.current({ paneId, data: text });
 		}
 	};
@@ -425,7 +430,7 @@ export const Terminal = ({ tabId, workspaceId }: TerminalProps) => {
 			className="relative h-full w-full overflow-hidden"
 			style={{ backgroundColor: terminalBg }}
 			onDragOver={handleDragOver}
-			onDrop={handleDrop}
+			onDrop={(event) => handleDrop(event, xtermRef.current)}
 		>
 			<TerminalSearch
 				searchAddon={searchAddonRef.current}

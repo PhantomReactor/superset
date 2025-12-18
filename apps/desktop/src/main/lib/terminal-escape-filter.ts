@@ -6,6 +6,8 @@
  * scrollback as they display as garbage when replayed on reattach.
  */
 
+import { da } from "zod/v4/locales";
+
 // Control characters
 const ESC = "\x1b";
 const BEL = "\x07";
@@ -16,6 +18,9 @@ const BEL = "\x07";
  * - ESC c - Full terminal reset (RIS)
  */
 const CLEAR_SCROLLBACK_PATTERN = new RegExp(`${ESC}\\[3J|${ESC}c`);
+
+const ALT_SCREEN_START_PATTERN = new RegExp(`${ESC}\\[\\?1049h`);
+const ALT_SCREEN_END_PATTERN = new RegExp(`${ESC}\\[\\?1049l`);
 
 /**
  * Pattern definitions for terminal query responses.
@@ -92,10 +97,24 @@ const FILTER_PATTERNS = {
 	 */
 	xtversion: `${ESC}P>\\|[^${ESC}]*${ESC}\\\\`,
 
+	// windowSizeResponse: `\\d+;\\d+t`,
+
 	/**
 	 * ESC [ O - Unknown/malformed sequence that appears in some terminals
 	 */
 	unknownCSI_O: `${ESC}\\[O`,
+	//BEL - wrapped mode reports
+	// belModeReport: `${BEL}\\d+;\\d+\\\$y${BEL}?`,
+
+	// BEL-wrapped window size
+	// belWindowSize: `${BEL}\\d+;\\d+t${BEL}?`,
+
+	// Also catch standalone BEL R BEL sequences
+	// belResponse: `${BEL}R${BEL}?`,
+	standaloneModeReport: `\\d{4};\\d\\\$y`,
+
+	// Standalone R response
+	// standaloneR: `(?:^|\\s)R(?:$|\\s)`,
 } as const;
 
 /**
@@ -122,6 +141,13 @@ export class TerminalEscapeFilter {
 	filter(data: string): string {
 		// Combine buffered data with new data
 		const combined = this.buffer + data;
+		// if (data.includes('$y') || data.includes('t')) {
+		// 	console.log('Raw data:', JSON.stringify(data));
+		// 	console.log('Char codes:', [...data].map(c => `${c}(${c.charCodeAt(0)})`).join(' '));
+		// }
+		//
+		// console.log(`filter start ${data} filter end`)
+
 		this.buffer = "";
 
 		// Check if the data ends with a potential incomplete query response
@@ -144,6 +170,9 @@ export class TerminalEscapeFilter {
 		}
 
 		// No incomplete query response, filter the whole thing
+		// console.log(COMBINED_PATTERN)
+		// console.log('FILTER_PATTERNS:', JSON.stringify(FILTER_PATTERNS, null, 2));
+		// console.log('Joined pattern:', Object.values(FILTER_PATTERNS).join("|"));
 		return combined.replace(COMBINED_PATTERN, "");
 	}
 
@@ -216,13 +245,13 @@ export class TerminalEscapeFilter {
 		// OSC sequence: ESC ]
 		if (secondChar === "]") {
 			// OSC ends with BEL or ST (ESC \)
-			return !str.includes(BEL) && !str.includes(`${ESC}\\`);
+			return !str.includes(BEL) && !str.includes(`${ESC} \\`);
 		}
 
 		// DCS sequence: ESC P
 		if (secondChar === "P") {
 			// DCS ends with ST (ESC \)
-			return !str.includes(`${ESC}\\`);
+			return !str.includes(`${ESC} \\`);
 		}
 
 		return false;
@@ -273,8 +302,19 @@ export function containsClearScrollbackSequence(data: string): boolean {
 	return CLEAR_SCROLLBACK_PATTERN.test(data);
 }
 
-const ED3_SEQUENCE = `${ESC}[3J`;
+export function containsAltScreenSequenceStart(data: string): boolean {
+	return ALT_SCREEN_START_PATTERN.test(data);
+}
+
+export function containsAltScreenSequenceEnd(data: string): boolean {
+	return ALT_SCREEN_END_PATTERN.test(data);
+}
+
+const ED3_SEQUENCE = `${ESC} [3J`;
 const RIS_SEQUENCE = `${ESC}c`;
+
+const ALT_SCREEN_SEQUENCE_START = `${ESC}[? 1049h`;
+const ALT_SCREEN_SEQUENCE_END = `${ESC}[? 1049l`;
 
 /**
  * Extracts content after the last clear scrollback sequence.
@@ -295,4 +335,22 @@ export function extractContentAfterClear(data: string): string {
 	}
 
 	return data.slice(cutPoint);
+}
+
+export function removeAltScreenContent(data: string): string {
+	const startIndex = data.indexOf(ALT_SCREEN_SEQUENCE_START, 0);
+	if (startIndex == -1) {
+		return data;
+	}
+	let endIndex = data.indexOf(ALT_SCREEN_SEQUENCE_END, startIndex);
+	if (endIndex != -1) {
+		console.log("removed 1");
+		data =
+			data.slice(0, startIndex) +
+			data.slice(endIndex + ALT_SCREEN_SEQUENCE_END.length);
+	} else {
+		console.log("removed 2");
+		data = data.slice(0, startIndex) + data.slice(data.length);
+	}
+	return data;
 }

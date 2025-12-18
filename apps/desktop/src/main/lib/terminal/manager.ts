@@ -90,6 +90,7 @@ export class TerminalManager extends EventEmitter {
 
 		session.pty.onExit(async ({ exitCode, signal }) => {
 			session.isAlive = false;
+			session.bufferType = "normal"
 			flushSession(session);
 
 			// Check if shell crashed quickly - try fallback
@@ -139,7 +140,9 @@ export class TerminalManager extends EventEmitter {
 			throw new Error(`Terminal session ${paneId} not found or not alive`);
 		}
 
+		// session.bufferType = bufferType;
 		session.pty.write(data);
+
 		session.lastActive = Date.now();
 	}
 
@@ -333,7 +336,7 @@ export class TerminalManager extends EventEmitter {
 						);
 						session.isAlive = false;
 						this.sessions.delete(paneId);
-						closeSessionHistory(session).catch(() => {});
+						closeSessionHistory(session).catch(() => { });
 					}
 					cleanup(false);
 				}, 500);
@@ -348,7 +351,7 @@ export class TerminalManager extends EventEmitter {
 				console.error(`Failed to send SIGTERM to terminal ${paneId}:`, error);
 				session.isAlive = false;
 				this.sessions.delete(paneId);
-				closeSessionHistory(session).catch(() => {});
+				closeSessionHistory(session).catch(() => { });
 				cleanup(false);
 			}
 		});

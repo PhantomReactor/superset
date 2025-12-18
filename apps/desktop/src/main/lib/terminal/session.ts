@@ -6,6 +6,8 @@ import {
 	containsClearScrollbackSequence,
 	extractContentAfterClear,
 	TerminalEscapeFilter,
+	containsAltScreenSequenceStart,
+	containsAltScreenSequenceEnd,
 } from "../terminal-escape-filter";
 import { HistoryReader, HistoryWriter } from "../terminal-history";
 import { buildTerminalEnv, FALLBACK_SHELL, getDefaultShell } from "./env";
@@ -29,8 +31,9 @@ export async function recoverScrollback(
 	if (history.scrollback) {
 		// Strip protocol responses from recovered history
 		const recoveryFilter = new TerminalEscapeFilter();
-		const filtered =
+		let filtered =
 			recoveryFilter.filter(history.scrollback) + recoveryFilter.flush();
+		// filtered = removeAltScreenContent(filtered)
 		return { scrollback: filtered, wasRecovered: true };
 	}
 
@@ -130,6 +133,7 @@ export async function createSession(
 		shell,
 		startTime: Date.now(),
 		usedFallback: useFallbackShell,
+		bufferType: "normal",
 	};
 }
 
@@ -146,18 +150,30 @@ export function setupDataHandler(
 	session.pty.onData((data) => {
 		let dataToStore = data;
 
+		const hasAltScreenStartSequence = containsAltScreenSequenceStart(data)
+		const hasAltScreenEndSequence = containsAltScreenSequenceEnd(data)
+
+		if (session.bufferType !== "alternate" && hasAltScreenStartSequence) {
+			session.bufferType = "alternate"
+		}
+		if (session.bufferType !== "normal" && hasAltScreenEndSequence) {
+			session.bufferType = "normal"
+		}
 		if (containsClearScrollbackSequence(data)) {
 			session.scrollback = "";
 			session.escapeFilter = new TerminalEscapeFilter();
-			onHistoryReinit().catch(() => {});
+			onHistoryReinit().catch(() => { });
 			dataToStore = extractContentAfterClear(data);
 		}
 
+
 		const filteredData = session.escapeFilter.filter(dataToStore);
 		session.scrollback += filteredData;
-		session.historyWriter?.write(filteredData);
+		if (session.bufferType !== "alternate") {
+			session.historyWriter?.write(filteredData);
+		}
 
-		session.dataBatcher.write(data);
+		session.dataBatcher.write(filteredData);
 
 		if (shouldRunCommands && !commandsSent) {
 			commandsSent = true;
